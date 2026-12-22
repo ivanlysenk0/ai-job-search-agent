@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Minimal dashboard feed: reads `jobs.py list --json` and prints a compact JSON for a web widget.
+"""Мінімальний фід для дашборду: читає `jobs.py list --json` і друкує компактний JSON для веб-віджета.
 
   python3 scripts/jobs.py list --json | python3 examples/dashboard_summary.py
 
-Shows only what a human cares about: assessed fit/maybe, applied, recently closed.
+Показує тільки те, що важливо людині: оцінені fit/maybe, відгуки з відповідями, закриті.
 """
 import collections
 import json
@@ -18,6 +18,7 @@ out = {
     "sources_ok": {k[:-3]: v for k, v in s["meta"].items() if k.endswith("_ok")},
     "errors": {k[:-4]: v for k, v in s["meta"].items() if k.endswith("_err")},
     "items": [{k: j.get(k) for k in ("key", "source", "title", "company", "salary", "place", "url",
-                                     "status", "verdict", "note", "lang", "applied_at", "closed_at")} for j in show[:100]],
+                                     "status", "verdict", "note", "lang", "applied_at", "closed_at",
+                                     "reply_status", "reply_gist", "reply_at")} for j in show[:100]],
 }
 print(json.dumps(out, ensure_ascii=False, indent=1))

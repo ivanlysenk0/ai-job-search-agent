@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Vacancy card -> PNG + one Telegram message (photo + caption with the draft reply).
+"""Картка вакансії -> PNG + одне повідомлення в Telegram (фото + підпис із чернеткою відгуку).
 
-  card.py send <card.json>     render and send, save draft, record verdict in jobs.json
-  card.py render <card.json>   PNG only (prints path), for checking
+  card.py send <card.json>     зрендерити і надіслати, зберегти чернетку, записати вердикт у jobs.json
+  card.py render <card.json>   тільки PNG (друкує шлях), для перевірки
 
-card.json (written by the agent after reading `jobs.py job <key>`):
+card.json (агент пише його після `jobs.py job <key>`):
 {
  "key": "djinni:859729", "title": "...", "company": "...", "salary": "...", "format": "Remote, Ukraine",
  "experience": "2 years", "english": "B1", "verdict": "fit|maybe|no", "verdict_note": "...",
- "project": "1-2 sentences about the product", "requirements": ["..."], "nice": ["..."], "tasks": ["..."],
- "lang": "uk|en|ru|pl|es"   language of the VACANCY: all card texts and the draft are in it,
- "draft": "reply text"      empty for "no"
+ "project": "1-2 речення про продукт", "requirements": ["..."], "nice": ["..."], "tasks": ["..."],
+ "lang": "uk|en|ru"   мова ВАКАНСІЇ: усі тексти картки і чернетка цією мовою,
+ "draft": "текст відгуку"   порожньо для "no"
 }
-Env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (see .env.example). Chrome/Chromium path: config card.chrome.
+Змінні середовища: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (див. .env.example). Шлях до Chrome/Chromium: config card.chrome.
 """
 import html
 import json
@@ -41,12 +41,11 @@ L = {
            "project": "Project", "req": "Requirements", "tasks": "Responsibilities", "nice": "Nice to have", "exp": "{0} experience",
            "eng": "English {0}", "open": "Open vacancy", "draft": "Draft reply:", "ok": "Reply \"ok\" to this message and I will send it"},
 }
-SRC = {"dou": "DOU", "djinni": "Djinni", "openai": "OpenAI", "anthropic": "Anthropic", "nvidia": "NVIDIA",
-       "mono": "mono", "telegram": "Telegram"}
+SRC = {"dou": "DOU", "djinni": "Djinni", "telegram": "Telegram", "linkedin": "LinkedIn"}  # інші джерела: ключ як є
 
 
 def lang_of(c):
-    """Card language = vacancy language: explicit `lang`, else guessed from text."""
+    """Мова картки = мова вакансії: явний `lang`, інакше вгадується за текстом."""
     if c.get("lang") in L:
         return c["lang"]
     t = " ".join([c.get("title", ""), c.get("project", "")] + list(c.get("requirements") or []) + list(c.get("tasks") or []))
@@ -96,7 +95,7 @@ def render(cfg, c):
     </div></body></html>"""
     chrome = chrome_path(cfg)
     if not chrome:
-        raise SystemExit("Chrome/Chromium not found: install it or set card.chrome in config.yaml")
+        raise SystemExit("Chrome/Chromium не знайдено: встановіть його або вкажіть card.chrome у config.yaml")
     tmp = tempfile.mkdtemp()
     hp, raw = os.path.join(tmp, "c.html"), os.path.join(tmp, "raw.png")
     png = os.path.join(cfg["data_dir"], "cards", c["key"].replace(":", "_") + ".png")
@@ -105,7 +104,7 @@ def render(cfg, c):
     subprocess.run([chrome, "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
                     "--force-device-scale-factor=1.5", f"--screenshot={raw}", "--window-size=900,2400", "file://" + hp],
                    capture_output=True, timeout=60)
-    from PIL import Image  # crop the empty background below the card
+    from PIL import Image  # обрізати порожній фон під карткою
     im = Image.open(raw).convert("RGB")
     bg, (w, h) = im.getpixel((5, 5)), im.size
     bottom = h
@@ -129,7 +128,7 @@ def caption(c, url):
     if d:
         lines.append(f"\n{T['draft']}\n<blockquote expandable>{esc(d)}</blockquote>")
         lines.append(T["ok"])
-    return "\n".join(lines)[:1024]  # Telegram photo caption limit
+    return "\n".join(lines)[:1024]  # ліміт підпису до фото в Telegram
 
 
 def send(cfg, c):
@@ -143,7 +142,7 @@ def send(cfg, c):
     png = render(cfg, c)
     tok, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if not tok or not chat:
-        raise SystemExit("set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env")
+        raise SystemExit("вкажіть TELEGRAM_BOT_TOKEN і TELEGRAM_CHAT_ID у .env")
     b = uuid.uuid4().hex
     body = b""
     for k, v in {"chat_id": chat, "caption": caption(c, url), "parse_mode": "HTML"}.items():

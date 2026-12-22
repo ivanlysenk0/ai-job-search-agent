@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Vacancies from Telegram channels via a user session (Telethon, read only).
+"""Вакансії з Telegram-каналів через сесію користувача (Telethon, тільки читання).
 
-  python tg_scan.py           print JSON list of new items after prefilter (called by jobs.py scan)
-  python tg_scan.py --login   one-time interactive login, creates the .session file
+  python tg_scan.py           JSON-список нових постів після префільтра (викликає jobs.py scan)
+  python tg_scan.py --login   одноразовий інтерактивний вхід, створює файл .session
 
-Needs: pip install telethon; TG_API_ID / TG_API_HASH from https://my.telegram.org in .env;
-channels in config.yaml (sources.telegram.channels). State: data/tg_state.json (last message id per channel).
-First run per channel takes only the last 24 hours.
+Потрібно: pip install telethon; TG_API_ID / TG_API_HASH з https://my.telegram.org у .env;
+канали в config.yaml (sources.telegram.channels). Стан: data/tg_state.json (останній id повідомлення по каналу).
+Перший прогін каналу бере лише останні 24 години.
 
-Parsers:
-  generic - one post = one vacancy; the first line is the title; posts tagged as CVs are skipped
-  digest  - digest posts: header "<Country> · <Level> — N", then items "• Title" + indented meta line
+Парсери:
+  generic - один пост = одна вакансія; перший рядок - назва; пости-резюме пропускаються
+  digest  - дайджести: заголовок "<Країна> · <Рівень> - N", далі пункти "• Назва" + рядок з деталями
 """
 import asyncio
 import json
@@ -26,13 +26,13 @@ from common import load_config, resolve  # noqa: E402
 
 def build_filters(cfg):
     f = cfg.get("filters") or {}
-    rx = lambda k, d: re.compile(f.get(k) or d, re.I)  # noqa: E731
-    return {"role": rx("role_regex", r"\bqa\b"), "ai": rx("ai_role_regex", r"\bai\b"),
-            "skip": rx("skip_regex", r"\bsenior\b"), "off": rx("off_topic_regex", r"marketing")}
+    rx = lambda k: re.compile(f[k], re.I) if f.get(k) else None  # noqa: E731  порожньо = фільтр вимкнено
+    return {"role": rx("role_regex"), "ai": rx("ai_role_regex"), "skip": rx("skip_regex"), "off": rx("off_topic_regex")}
 
 
 def title_ok(F, t):
-    return bool(F["role"].search(t) or F["ai"].search(t)) and not F["off"].search(t) and not F["skip"].search(t)
+    role = (F["role"] is None and F["ai"] is None) or any(r and r.search(t) for r in (F["role"], F["ai"]))
+    return bool(role) and not any(r and r.search(t) for r in (F["off"], F["skip"]))
 
 
 def digest_items(m, F, ch):
@@ -88,14 +88,14 @@ async def main(login=False):
     tg = (cfg.get("sources") or {}).get("telegram") or {}
     api_id, api_hash = os.environ.get("TG_API_ID"), os.environ.get("TG_API_HASH")
     if not api_id or not api_hash:
-        print(json.dumps({"error": "TG_API_ID / TG_API_HASH not set"}))
+        print(json.dumps({"error": "TG_API_ID / TG_API_HASH не задані в .env"}))
         return
     session = resolve(cfg, tg.get("session_file", "secrets/telegram"))
     os.makedirs(os.path.dirname(session), exist_ok=True)
     c = TelegramClient(session, int(api_id), api_hash)
     if login:
         await c.start()
-        print("logged in, session saved:", session + ".session")
+        print("вхід виконано, сесію збережено:", session + ".session")
         await c.disconnect()
         return
     await c.connect()

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Djinni client: logged-in session via exported cookies.
+"""Клієнт Djinni: сесія за експортованими cookies.
 
-Used by jobs.py. Standalone:
-  djinni.py check            - is the session alive (prints OK / SESSION_EXPIRED)
-  djinni.py job <url>        - vacancy text
+Використовується з jobs.py. Окремо:
+  djinni.py check            - чи жива сесія (друкує OK / SESSION_EXPIRED)
+  djinni.py job <url>        - текст вакансії
 """
 import json
 import os
@@ -26,7 +26,7 @@ class SessionExpired(Exception):
 def _cookies(cfg):
     path = resolve(cfg, (cfg.get("sources", {}).get("djinni") or {}).get("cookies_file", "secrets/djinni_cookies.json"))
     if not os.path.exists(path):
-        raise SessionExpired(f"cookies file not found: {path}")
+        raise SessionExpired(f"файл cookies не знайдено: {path}")
     return json.load(open(path, encoding="utf-8"))
 
 
@@ -44,7 +44,7 @@ def already_applied(html):
 
 
 def listing(cfg, path="/my/dashboard/"):
-    """Job cards from a logged-in page. Returns list of {id, url, card} or None if logged out."""
+    """Картки вакансій зі сторінки під логіном. Список {id, url, card} або None, якщо сесії немає."""
     html, url = get(cfg, path)
     if "/login" in url or 'href="/logout' not in html and "/my/profile" not in html:
         return None
@@ -77,7 +77,7 @@ def job_text(cfg, url):
 
 
 def apply(cfg, url, message, salary=None):
-    """POST the apply form. Call ONLY after explicit human approval. Returns dict with verified flag."""
+    """Надсилає форму відгуку. Викликати ТІЛЬКИ після явного «ок» людини. Повертає dict з прапорцем verified."""
     html, url = get(cfg, url)
     if already_applied(html):
         return {"already": True, "verified": True, "cv": "", "code": 200}

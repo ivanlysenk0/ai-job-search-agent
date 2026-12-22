@@ -1,62 +1,91 @@
-# Copy to config.yaml and edit. config.yaml is in .gitignore.
-# Secrets (bot token, chat id, Telegram API keys) go to .env, not here.
+# Скопіюйте в config.yaml і відредагуйте. config.yaml є в .gitignore.
+# Секрети (токен бота, chat id, ключі Telegram API, пароль пошти) - у .env, не тут.
 
-data_dir: data              # jobs.json, drafts/, cards/, tg_state.json (relative to repo root)
-close_check_hours: 12       # how often notified/applied vacancies are checked for closure
+data_dir: data              # jobs.json, drafts/, cards/, tg_state.json (відносно кореня репозиторію)
+close_check_hours: 12       # як часто перевіряти, чи не закрили вакансії зі статусом notified/applied
 
-# Prefilter by title/location before the agent reads anything. Python regex, case-insensitive.
-# Example below: Middle QA or AI-automation roles, remote or one city in Ukraine.
+# Префільтр за назвою і локацією до того, як агент щось читає. Регулярні вирази Python, без урахування регістру.
+# Порожній рядок = фільтр вимкнено. Агент заповнює ці поля з profile.md під час першого запуску (див. SKILL.md).
 filters:
-  role_regex: '\bqa\b|\baqa\b|quality|\btest|тестувальн|тестировщ'
-  ai_role_regex: '\bai\b|ai-|llm|agent|automation|prompt|vibe|gen ?ai|evaluat|n8n|claude code|forward deployed'
-  skip_regex: '\b(senior|lead|head|chief|cto|director|principal|staff|architect|intern|trainee)\b|керівник|старший'
-  off_topic_regex: 'hardware|firmware|asic|manufactur|robotic|datacenter|mechanical|electrical|pilot|пілот|uav|marketing|sales|designer|recruit|accountant'
-  place_regex: 'віддалено|remote|ukraine|україн|kyiv|київ'          # DOU place / company boards location
-  global_location_regex: 'europe|emea|worldwide|anywhere'          # accepted only when the job is remote
+  role_regex: ''              # цільові ролі, наприклад '\bqa\b|quality|тестувальн' або '\bpython\b|backend'
+  ai_role_regex: ''           # друга група ролей (необов'язково), наприклад '\bai\b|llm|automation'
+  skip_regex: ''              # небажані рівні, наприклад '\b(lead|head|director|intern)\b'
+  off_topic_regex: ''         # небажані напрями, наприклад 'marketing|sales|recruit'
+  place_regex: ''             # прийнятні локації, наприклад 'віддалено|remote|україн|київ'
+  global_location_regex: ''   # приймається тільки для remote-вакансій, наприклад 'europe|emea|worldwide'
 
 sources:
   djinni:
-    enabled: false                       # needs cookies, see README "Djinni cookies"
+    enabled: true                        # потрібні cookies, див. README «Cookies Djinni»
     cookies_file: secrets/djinni_cookies.json
-    queries: ["Claude Code", "AI agents", "AI automation", "n8n", "LLM", "prompt engineer"]   # full-text search in addition to "For me"
+    queries: []                          # повнотекстові запити на додачу до стрічки «Для мене», з профілю, наприклад ["Playwright", "QA automation"]
   dou:
-    enabled: false
-    category: QA                         # https://jobs.dou.ua/vacancies/feeds/?category=<category>
+    enabled: true
+    category: ''                         # категорія RSS з профілю: QA, Python, Java, Front End, PM, Design...; порожньо = усі вакансії
     proxy:
-      mode: direct                       # direct | ssh  (DOU is behind Cloudflare, datacenter IPs often get 403)
-      ssh_host: ""                       # e.g. user@home-machine (key-based ssh, curl installed there)
-  openai:
-    enabled: true                        # public Ashby API, no credentials
-    baseline_first_run: true             # first run marks everything already online as filtered
-  anthropic:
-    enabled: true                        # public Greenhouse API, no credentials
-    baseline_first_run: true
-  nvidia:
-    enabled: false                       # Workday API; frequent requests get 429
-    search_text: ""
-    facets: {}                           # copy appliedFacets from the browser network tab of the NVIDIA careers site (e.g. location filter)
-  mono:
-    enabled: false                       # talents.fintech-it.group open API (monobank and partners)
+      mode: direct                       # direct | ssh  (DOU за Cloudflare, IP дата-центрів часто отримують 403)
+      ssh_host: ""                       # наприклад user@home-machine (вхід за ключем, curl встановлений)
+  linkedin:
+    enabled: false                       # ТІЛЬКИ через браузер на ноутбуці клієнта, з сервера ніколи. Див. SKILL.md «LinkedIn»
+    keywords: ''                         # з профілю, наприклад "QA Engineer"
+    location: ''                         # наприклад "Ukraine" або "European Union"
+    remote_only: true                    # f_WT=2
+    max_runs_per_day: 2                  # не частіше 2-3 разів на день
+    email_alerts: false                  # альтернатива: агент читає листи LinkedIn Job Alerts і робить import
   telegram:
-    enabled: false                       # needs Telethon user session, see README
-    python: ""                           # python with telethon installed; empty = current interpreter
-    session_file: secrets/telegram       # Telethon adds .session
-    channels:
-      - id: some_public_jobs_channel     # @username or numeric id (-100...)
-        name: jobs_channel
-        parser: generic                  # generic | digest
-      # - id: -1001234567890
-      #   name: qa_digest
-      #   parser: digest
-      #   countries: ["Ukraine", "Worldwide remote"]
-      #   levels: ["Junior", "Middle", "level not specified"]
+    enabled: false                       # за бажанням клієнта; потрібна сесія Telethon, див. README
+    python: ""                           # python з telethon; порожньо = поточний інтерпретатор
+    session_file: secrets/telegram       # Telethon додасть .session
+    channels: []
+    #  - id: some_public_jobs_channel    # @username або числовий id (-100...)
+    #    name: jobs_channel
+    #    parser: generic                 # generic | digest
+    #  - id: -1001234567890
+    #    name: qa_digest
+    #    parser: digest
+    #    countries: ["Ukraine", "Worldwide remote"]
+    #    levels: ["Junior", "Middle", "level not specified"]
 
-# Target companies: their DOU company page (needs dou proxy if blocked) + Djinni search by name.
+# Відповіді на відгуки (поле reply_status: waiting | rejected | replied | closed).
+replies:
+  enabled: false
+  every_hours: 1                         # як часто scan перевіряє відповіді
+  djinni_inbox: true                     # читати списки Djinni inbox за тими ж cookies (тільки читання)
+  imap: false                            # читати пошту через IMAP (readonly, BODY.PEEK); IMAP_* у .env
+  imap_days: 30
+
+# Компанії за бажанням клієнта. Тип = кар'єрна платформа компанії. Як визначити тип за посиланням - див. SKILL.md.
+# Ключ вакансії: <key>:<id>, key за замовчуванням - назва в нижньому регістрі.
+# Спільні опції: enabled (true), baseline_first_run (true: перший прогін позначає вже наявні вакансії як filtered),
+# min_jobs (1: менше вакансій = помилка, захист від зміни API).
 companies: []
+#  - name: Anthropic
+#    type: greenhouse
+#    board: anthropic                    # boards.greenhouse.io/<board> або job-boards.greenhouse.io/<board>
+#  - name: OpenAI
+#    type: ashby
+#    org: openai                         # jobs.ashbyhq.com/<org>
+#  - name: Palantir
+#    type: lever
+#    org: palantir                       # jobs.lever.co/<org>
+#  - name: NVIDIA
+#    type: workday                       # <tenant>.wd5.myworkdayjobs.com/<site>; часто 429 з IP дата-центрів
+#    host: nvidia.wd5.myworkdayjobs.com
+#    tenant: nvidia
+#    site: NVIDIAExternalCareerSite
+#    search_text: ""
+#    facets: {}                          # appliedFacets з вкладки Network на сайті вакансій (фільтр локацій тощо)
+#    max_jobs: 200
 #  - name: EPAM
-#    dou_slug: epam-systems
+#    type: dou                           # сторінка компанії на DOU: jobs.dou.ua/companies/<slug>/
+#    slug: epam-systems
 #  - name: SoftServe
-#    dou_slug: softserve
+#    type: dou
+#    slug: softserve
+#  - name: SoftServe
+#    key: softserve-djinni
+#    type: djinni_search                 # пошук Djinni за назвою, коли сайт за антиботом або платформа невідома
+#    query: SoftServe                    # необов'язково, за замовчуванням name
 
 card:
-  chrome: ""                             # empty = auto (google-chrome / chromium)
+  chrome: ""                             # порожньо = автопошук (google-chrome / chromium)

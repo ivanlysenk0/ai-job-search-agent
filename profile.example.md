@@ -1,34 +1,42 @@
-# Candidate profile (template)
+# Профіль кандидата (шаблон)
 
-Copy to `profile.md` (it is in .gitignore) and fill in. The agent uses ONLY facts from this file
-when it assesses vacancies and writes reply drafts. Do not put anything here you would not send to an employer.
+Скопіюйте в `profile.md` (він у .gitignore) і заповніть. Агент використовує ТІЛЬКИ факти з цього файлу,
+коли оцінює вакансії і пише чернетки відгуків. Не пишіть сюди того, що не надіслали б роботодавцю.
 
-## Basics
-- Target role: Middle QA Engineer (manual + Playwright automation)
-- Expected salary: from $X
-- Experience: N years, English level B2
-- Location: city, country; remote or office in <city>; open to relocation to <countries>
+## Основне
+- Цільова роль: <наприклад Middle QA Engineer, Python Developer, Product Designer>
+- Очікувана зарплата: від $X
+- Досвід: N років, англійська B2
+- Локація: місто, країна; віддалено або офіс у <місто>; готовність до релокації в <країни>
 
-## About me (short, the way it is written on job sites)
-QA engineer with N years in fintech and e-commerce: backend, API and web testing, regression and release testing.
-Combine manual testing with Playwright automation and use AI agents to speed up routine QA work.
+## Пошук (з цього блоку агент заповнює config.yaml)
+- Ключові слова ролі: <наприклад QA, quality, тестувальник>
+- Рівні, які НЕ цікаві: <наприклад Lead, Head, Intern>
+- Напрями, які НЕ цікаві: <наприклад marketing, sales>
+- Прийнятні локації: <наприклад віддалено, Україна, Київ, Європа для remote>
+- Категорія DOU: <наприклад QA>
+- Запити для Djinni: <наприклад Playwright, QA automation>
+- LinkedIn: ключові слова <...>, локація <...>, тільки remote: так/ні
+- Компанії (за бажанням): <назва і посилання на сторінку вакансій>
+- Telegram-канали (за бажанням): <@канал>
 
-## Skills
-- QA and process: SDLC, Agile/Scrum, test plans/cases, bug reports, regression
-- API and backend: Postman, REST, SQL
-- Automation: Playwright (TS)
-- AI: Claude Code, Codex, MCP, n8n, prompt engineering
-- Tools: Jira, Confluence, TestRail
+## Про мене (коротко, як на сайтах вакансій)
+Два-три речення: досвід, домени, сильні сторони.
 
-## Experience (company - domain - what you did)
-- Company A - payments - API testing, release regression
-- Company B - marketplace - web testing, test documentation
+## Навички
+- Група 1: ...
+- Група 2: ...
+- Інструменти: ...
 
-## Criteria for the agent
-- Fit: Manual QA / QA Engineer / Automation QA on Playwright, Middle, remote or <city>; AI automation roles
-- Maybe: AQA on Java/Python, mobile, Senior with narrow specifics, salary clearly below expectations
-- Not a fit: not QA/AI (marketing, sales), Senior/Lead development, pure ML/Data Science
+## Досвід (компанія - домен - що робили)
+- Компанія A - домен - що робили
+- Компанія B - домен - що робили
 
-## Reply draft rules
-- One short paragraph, 300-600 characters, in the language of the vacancy
-- Only facts from this profile, no invented experience
+## Критерії для агента
+- Підходить (fit): <ролі, рівні, формат роботи>
+- Під питанням (maybe): <що допустимо з застереженнями>
+- Не підходить (no): <що відкидати одразу>
+
+## Правила чернетки відгуку
+- Один короткий абзац, 300-600 символів, мовою вакансії
+- Тільки факти з цього профілю, без вигаданого досвіду

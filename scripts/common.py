@@ -1,4 +1,4 @@
-"""Shared helpers: config, storage, HTTP."""
+"""Спільні функції: конфіг, сховище, HTTP."""
 import datetime as dt
 import html as H
 import json
@@ -12,7 +12,7 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chr
 
 
 def load_env(path=None):
-    """Read KEY=VALUE lines from .env into os.environ (does not override existing vars)."""
+    """Читає рядки KEY=VALUE з .env в os.environ (наявні змінні не перезаписує)."""
     path = path or os.path.join(ROOT, ".env")
     if not os.path.exists(path):
         return
@@ -54,7 +54,7 @@ def norm(t):
 
 
 def text(s):
-    """HTML -> plain text."""
+    """HTML -> простий текст."""
     s = re.sub(r"<script.*?</script>|<style.*?</style>", "", s or "", flags=re.S)
     s = re.sub(r"<br\s*/?>|</p>|</li>|</div>|</h\d>", "\n", s)
     s = H.unescape(re.sub(r"<[^>]+>", " ", s))
@@ -69,10 +69,10 @@ def get_json(url, headers=None, timeout=40):
 
 
 def curl(url, cfg=None, proxy=None, timeout=40, ua=UA, method="GET", body=None, headers=None):
-    """GET/POST through system curl, optionally via an SSH host with a residential IP.
+    """GET/POST через системний curl, за потреби через SSH-хост з домашнім IP.
 
-    proxy: {"mode": "direct"} or {"mode": "ssh", "ssh_host": "user@host"}.
-    Returns (http_code, body_text).
+    proxy: {"mode": "direct"} або {"mode": "ssh", "ssh_host": "user@host"}.
+    Повертає (http_code, body_text).
     """
     args = ["curl", "-s", "-L", "-m", "30", "-A", ua, "-w", "\\n__HTTP%{http_code}"]
     for k, v in (headers or {}).items():
@@ -90,12 +90,12 @@ def curl(url, cfg=None, proxy=None, timeout=40, ua=UA, method="GET", body=None, 
     out = subprocess.run(cmd, capture_output=True, timeout=timeout).stdout.decode("utf-8", "replace")
     m = re.search(r"\n__HTTP(\d+)$", out)
     if not m:
-        raise RuntimeError("curl: no response (proxy unreachable?)")
+        raise RuntimeError("curl: немає відповіді (проксі недоступний?)")
     return int(m.group(1)), out[: m.start()]
 
 
 class Store:
-    """jobs.json: {"jobs": {key: record}, "meta": {...}}. Key = "<source>:<id>"."""
+    """jobs.json: {"jobs": {key: record}, "meta": {...}}. Ключ = "<source>:<id>"."""
 
     def __init__(self, cfg):
         self.path = os.path.join(cfg["data_dir"], "jobs.json")

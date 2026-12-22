@@ -1,82 +1,178 @@
 ---
 name: ai-job-search-agent
-description: Use when running an automated job search for a person - scan job boards every 15 minutes, dedupe, assess each new vacancy against profile.md, send a Telegram card with a reply draft, and apply on Djinni only after the human replies "ok".
+description: Використовуй, коли треба вести автоматичний пошук роботи для людини - кожні 15 хвилин сканувати Djinni і DOU (за бажанням компанії, Telegram-канали, LinkedIn через браузер клієнта), відсіювати дублі, оцінювати нові вакансії за profile.md, надсилати картку з чернеткою відгуку в Telegram, відгукуватися на Djinni тільки після «ок» людини і стежити за відповідями.
 ---
 
-# AI job search agent
+# AI-агент пошуку роботи
 
-The agent searches vacancies for one person (the candidate), filters and deduplicates them,
-assesses every new one against `profile.md`, sends a card with a reply draft to Telegram and
-applies only after the candidate explicitly approves.
+Агент шукає вакансії для однієї людини (кандидата), фільтрує і відсіює дублі, оцінює кожну нову
+вакансію за `profile.md`, надсилає в Telegram картку з чернеткою відгуку, відгукується тільки після
+явного дозволу кандидата і відстежує відповіді роботодавців.
 
-All paths below are relative to the folder with this SKILL.md.
+Усі шляхи нижче відносні до папки з цим SKILL.md.
 
-## Setup check (first run)
+## Джерела
 
-1. `pip install -r requirements.txt` (plus `telethon` if Telegram channels are enabled).
-2. `config.yaml` exists (copy of `config.example.yaml`), `.env` exists (copy of `.env.example`) with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
-3. `profile.md` exists (copy of `profile.example.md`, filled in by the candidate). If it is missing, ask the candidate for it. Never invent profile facts.
-4. Test: `python3 scripts/jobs.py scan --only openai,anthropic` must finish without a traceback.
-5. Schedule the monitor (see below). Ask the candidate for the hours when cards are welcome.
+Базові:
+- Djinni: стрічка «Для мене» + повнотекстові запити (cookies кандидата).
+- DOU: RSS за категорією.
+- LinkedIn: тільки якщо агент має доступ до ноутбука клієнта з браузером, де клієнт залогінений. З сервера ніколи. Див. розділ «LinkedIn».
 
-## Scheduled run (every 15 minutes)
+За бажанням клієнта (вимкнено за замовчуванням):
+- Компанії: розділ `companies` у `config.yaml`, будь-яка компанія через адаптер її кар'єрної платформи.
+- Telegram-канали з вакансіями (Telethon, тільки читання).
+- Відстеження відповідей: Djinni inbox і пошта (розділ `replies`).
+
+## Перший запуск
+
+1. `pip install -r requirements.txt` (і `telethon`, якщо потрібні Telegram-канали).
+2. Є `config.yaml` (копія `config.example.yaml`) і `.env` (копія `.env.example`) з `TELEGRAM_BOT_TOKEN` і `TELEGRAM_CHAT_ID`.
+3. Є `profile.md` (копія `profile.example.md`, заповнена кандидатом). Якщо його немає, попроси кандидата. Ніколи не вигадуй факти профілю.
+4. Заповни `config.yaml` з профілю (у прикладі фільтри порожні, вони не прив'язані до жодної професії):
+   - `filters.role_regex` (і за потреби `ai_role_regex`) - ключові слова цільових ролей українською, англійською і російською;
+   - `filters.skip_regex` - небажані рівні; `off_topic_regex` - небажані напрями;
+   - `filters.place_regex` - прийнятні локації; `global_location_regex` - регіони, прийнятні тільки для remote;
+   - `sources.dou.category` - категорія DOU (QA, Python, Java, Front End, PM, Design тощо);
+   - `sources.djinni.queries` - 3-6 повнотекстових запитів під роль;
+   - `sources.linkedin.keywords` і `location`, якщо LinkedIn потрібен.
+   Покажи кандидату заповнені фільтри одним повідомленням і виправ за його відповіддю.
+5. Cookies Djinni (README, «Cookies Djinni»), перевірка: `python3 scripts/djinni.py check` -> `OK`.
+6. Тест: `python3 scripts/jobs.py scan --only dou` (або `djinni`) завершується без traceback.
+7. Додай у планувальник задачу кожні 15 хвилин (див. нижче). Спитай кандидата, в які години надсилати картки.
+
+## Компанії за бажанням клієнта
+
+Коли кандидат називає компанію або дає посилання на її сторінку вакансій, визнач платформу:
+
+| Ознака в посиланні або на сторінці | type | Що вписати |
+|---|---|---|
+| `boards.greenhouse.io/<board>`, `job-boards.greenhouse.io/<board>`, `gh_jid=` | `greenhouse` | `board` |
+| `jobs.ashbyhq.com/<org>` | `ashby` | `org` |
+| `jobs.lever.co/<org>` | `lever` | `org` |
+| `<tenant>.wdN.myworkdayjobs.com/<site>` | `workday` | `host`, `tenant`, `site`, за потреби `facets` |
+| компанія є на DOU: `jobs.dou.ua/companies/<slug>/` | `dou` | `slug` |
+| інше або сайт за антиботом | `djinni_search` і/або `dou` | лише `name` (і `slug` для DOU) |
+
+Як перевірити перед додаванням (відповідь з JSON = платформа підходить):
+- greenhouse: `https://boards-api.greenhouse.io/v1/boards/<board>/jobs`
+- ashby: `https://api.ashbyhq.com/posting-api/job-board/<org>`
+- lever: `https://api.lever.co/v0/postings/<org>?mode=json` (порожній масив `[]` = вакансій немає або не той `org`)
+- workday: відкрий сайт вакансій у браузері, у вкладці Network знайди POST `.../wday/cxs/<tenant>/<site>/jobs`; з нього `host`, `tenant`, `site` і `appliedFacets` (фільтр локацій).
+
+Якщо кар'єрна сторінка вбудована у сайт компанії, шукай у коді сторінки посилання на ці домени.
+Якщо платформа невідома або сайт закритий антиботом (Cloudflare, капча), не обходь захист: додай компанію
+як `dou` (якщо вона є на DOU) і/або `djinni_search` за назвою. Після додавання запусти
+`python3 scripts/jobs.py scan --only <key>`; перший прогін ATS-платформ позначає вже наявні вакансії
+як `filtered` (базова лінія), далі приходять тільки нові. Помилку компанії видно в `jobs.json -> meta.<key>_err`.
+
+## Регулярний запуск (кожні 15 хвилин)
 
 ```
 python3 scripts/jobs.py scan
 ```
 
-Output lines (stable, safe to parse):
-- `NEW <key> <url> :: title | company | salary | place` - new vacancy that passed the prefilter
-- `CLOSED <key> <url> :: title | company | applied|not applied` - vacancy disappeared (2 checks in a row)
-- `SESSION_EXPIRED <source>: ...` - tell the candidate what to refresh (Djinni cookies, Telegram session)
-- empty output = nothing to do. If the scheduler supports it, do not wake the model on empty output.
+Рядки виводу (стабільні, їх можна парсити):
+- `NEW <key> <url> :: назва | компанія | зарплата | місце` - нова вакансія після префільтра
+- `CLOSED <key> <url> :: назва | компанія | applied|not applied` - вакансія зникла (2 перевірки поспіль)
+- `REPLY <key> <status> :: компанія | назва | джерело: суть` - відповідь на відгук (`rejected`, `replied`, `closed`)
+- `SESSION_EXPIRED <source>: ...` - скажи кандидату, що оновити (cookies Djinni, сесію Telegram)
+- порожній вивід = робити нічого. Якщо планувальник уміє, не буди модель на порожньому виводі.
 
-For every `NEW` key in the same run:
-1. `python3 scripts/jobs.py job <key>` - full text. `ALREADY_APPLIED` -> `jobs.py mark-applied <key>`, skip.
-2. Assess against `profile.md`: verdict `fit`, `maybe` or `no`, plus one sentence why (`verdict_note`).
-3. `no` -> `python3 scripts/jobs.py assess <key> no "<reason>"`; collect into one summary line, no card.
-4. `fit` / `maybe` -> write `card.json` (format: `examples/card.example.json`) and run
-   `python3 scripts/card.py send card.json`. This sends the PNG card with the draft in the caption,
-   saves the draft to `data/drafts/<source>_<id>.txt` and sets status `notified`.
+Для кожного ключа `NEW` у тому ж запуску:
+1. `python3 scripts/jobs.py job <key>` - повний текст. `ALREADY_APPLIED` -> `jobs.py mark-applied <key>`, далі пропусти.
+   `NO_TEXT` -> прочитай вакансію за посиланням своїм інструментом (для LinkedIn тільки в браузері клієнта).
+2. Оціни за `profile.md`: вердикт `fit`, `maybe` або `no` і одне речення чому.
+3. `no` -> `python3 scripts/jobs.py assess <key> no "<причина>"`; збери в один підсумковий рядок, без картки.
+4. `fit` / `maybe` -> напиши `card.json` (формат: `examples/card.example.json`) і запусти
+   `python3 scripts/card.py send card.json`. Скрипт надсилає PNG-картку з чернеткою в підписі,
+   зберігає чернетку в `data/drafts/<source>_<id>.txt` і ставить статус `notified`.
 
-For every `CLOSED` key: tell the candidate in one line, then `python3 scripts/jobs.py ack-closed <key>`.
+Для кожного `CLOSED`: повідом кандидата одним рядком, потім `python3 scripts/jobs.py ack-closed <key>`.
+Для кожного `REPLY`: повідом кандидата одним рядком (компанія, вакансія, суть). Повний текст листа чи
+повідомлення не пересилай, якщо кандидат не просив.
 
-Every NEW key must get a verdict in the same run. Unassessed `new` records pile up and look like noise.
+Кожен ключ NEW має отримати вердикт у тому ж запуску. Неоцінені записи `new` накопичуються і стають шумом.
 
-## Card rules
+## LinkedIn
 
-- Language of the card, the note and the draft = language the vacancy is published in. Set `"lang"` (`uk`, `en`, `ru`).
-- `verdict` is always one of `fit|maybe|no` (canonical key), card.py translates the badge.
-- Draft: one paragraph, 300-600 characters, no headings, only facts from `profile.md`, addressed to this specific vacancy.
-- One vacancy = one message (photo + caption). Caption limit is 1024 characters, keep the draft short.
+Правила LinkedIn забороняють автоматичний збір даних. Тому:
+- З сервера LinkedIn не відкривається ніколи: ні curl, ні headless-браузер, ні сторонні API.
+- Режим «браузер клієнта»: тільки якщо в агента є інструмент керування браузером або комп'ютером на
+  ноутбуці клієнта, де клієнт сам залогінений у звичайному браузері.
+  1. Відкрий пошук з фільтрами з профілю, наприклад
+     `https://www.linkedin.com/jobs/search/?keywords=QA%20Engineer&location=Ukraine&f_TPR=r86400&f_WT=2`
+     (`f_TPR=r86400` - за останню добу, `f_WT=2` - remote).
+  2. Зачекай, поки сторінка завантажиться, як людина (кілька секунд). Читай тільки першу сторінку списку:
+     без прокрутки до кінця, без переходу на наступні сторінки, без відкриття кожної вакансії.
+  3. Виконай `examples/linkedin_extract.js` на сторінці (верстка LinkedIn змінюється, за потреби онови селектори),
+     збережи масив у файл і передай у сховище: `python3 scripts/jobs.py import linkedin linkedin.json`.
+  4. Не частіше 2-3 разів на день (`sources.linkedin.max_runs_per_day`), з паузами, у різний час.
+  5. Жодних масових дій, жодних автовідгуків і жодного Easy Apply. Відгук робить людина за посиланням з картки.
+- Навіть так це автоматизація, яка порушує правила LinkedIn: ризик обмеження акаунта знижений, але не прибраний.
+  Перед увімкненням скажи це кандидату прямо, рішення за ним.
+- Безпечніша альтернатива: кандидат вмикає LinkedIn Job Alerts на пошту (`sources.linkedin.email_alerts: true`),
+  агент читає ці листи своїм поштовим інструментом або через IMAP, складає з них JSON-масив
+  `{id, url, title, company, place}` (id - число з посилання `/jobs/view/<id>/`) і викликає той самий
+  `jobs.py import linkedin <file.json>`. Те саме підходить для Telegram-дайджестів з вакансіями LinkedIn.
 
-## Candidate replies in the chat
+`import` відсіює вже відомі ключі, дублі за назвою + компанією і вакансії, що не проходять фільтри, і друкує
+рядки `NEW` у тому ж форматі, що й `scan`. Далі обробка як для будь-якого `NEW`.
+Формат файлу: `[{"id": "...", "url": "...", "title": "...", "company": "...", "place": "...", "text": "необов'язково"}]`.
 
-- "ok" as a reply to a card: take the key from the caption (`<code>source:id</code>`), then
+## Відповіді на відгуки
+
+Поле `reply_status` у записі: `waiting` (чекаємо), `rejected` (відмова), `replied` (відповіли, треба подивитися),
+`closed` (вакансію закрили). Після відгуку агентом або `mark-applied` статус `waiting`.
+
+Способи (усі тільки читання):
+- Djinni inbox: `replies.djinni_inbox: true`. Скрипт читає списки діалогів за cookies і бере превью
+  останнього повідомлення, діалоги з новими відповідями не відкриває. Ручні відгуки кандидата на Djinni,
+  яких немає у сховищі, додаються як `applied`.
+- Пошта через IMAP: `replies.imap: true` і `IMAP_*` у `.env` (пароль застосунку). Скринька відкривається
+  readonly, листи читаються через `BODY.PEEK`, нічого не позначається прочитаним.
+- Вручну: якщо в агента є свій поштовий інструмент або кандидат переслав відповідь, визнач статус сам і
+  виклич `python3 scripts/jobs.py reply <key> <waiting|rejected|replied|closed> "<суть одним реченням>"`.
+
+`replies.enabled: true` - `scan` перевіряє відповіді не частіше ніж раз на `replies.every_hours`.
+`python3 scripts/jobs.py replies` - перевірка одразу. У суть не потрапляють email, телефони і посилання.
+
+## Правила картки
+
+- Мова картки, пояснення і чернетки = мова, якою опубліковано вакансію. Вкажи `"lang"` (`uk`, `en`, `ru`).
+- `verdict` завжди один із `fit|maybe|no` (машинний ключ), card.py перекладає бейдж.
+- Чернетка: один абзац, 300-600 символів, без заголовків, тільки факти з `profile.md`, під конкретну вакансію.
+- Одна вакансія = одне повідомлення (фото + підпис). Ліміт підпису 1024 символи, тримай чернетку короткою.
+
+## Відповіді кандидата в чаті
+
+- «ок» у відповідь на картку: візьми ключ з підпису (`<code>source:id</code>`), потім
   `python3 scripts/jobs.py apply <key> data/drafts/<source>_<id>.txt [salary_usd]`.
-  Success only if the output has `verified_applied=True` (or `ALREADY_APPLIED`). Otherwise say it failed.
-  `CV: none` means no CV was attached: tell the candidate.
-- "ok all": apply to all cards of the last batch (`jobs.py list --status notified`) that have a draft.
-- Edits to the text: rewrite the draft file, show it, apply after the next "ok".
-- `NOT_SUPPORTED` (DOU, company sites, Telegram): send the link, the candidate applies manually, then `jobs.py mark-applied <key>`.
-- "not interested" -> `jobs.py skip <key>`. "I applied myself" -> `jobs.py mark-applied <key>`.
+  Успіх тільки якщо у виводі є `verified_applied=True` (або `ALREADY_APPLIED`). Інакше скажи, що не вийшло.
+  `CV: none` означає, що резюме не прикріпилось: скажи кандидату.
+- «ок усі»: відгукнись на всі картки останньої пачки (`jobs.py list --status notified`), у яких є чернетка.
+- Правки тексту: перепиши файл чернетки, покажи його, відгукнись після наступного «ок».
+- `NOT_SUPPORTED` (DOU, LinkedIn, сайти компаній, Telegram): надішли посилання, кандидат відгукується сам, потім `jobs.py mark-applied <key>`.
+- «не цікаво» -> `jobs.py skip <key>`. «відгукнувся сам» -> `jobs.py mark-applied <key>`.
 
-## Hard rules
+## Жорсткі правила
 
-- Never apply without an explicit "ok" from the candidate for that vacancy (or "ok all" for the batch).
-- Never invent experience, skills or numbers in drafts.
-- Never send cookies, tokens or session files anywhere, never commit them.
-- Do not scrape LinkedIn: high ban risk for the candidate's account. LinkedIn vacancies can come through Telegram digest channels.
-- Keep the scan interval at 15 minutes or more. NVIDIA and DOU rate-limit aggressive clients.
+- Ніколи не відгукуйся без явного «ок» кандидата на цю вакансію (або «ок усі» на пачку).
+- Ніколи не вигадуй досвід, навички чи цифри в чернетках.
+- Ніколи не пересилай cookies, токени, паролі і файли сесій, ніколи їх не коміть.
+- LinkedIn: тільки браузер клієнта, тільки перша сторінка, 2-3 рази на день, без відгуків. Див. «LinkedIn».
+- Не обходь антиботи і капчі. Закритий сайт = DOU або Djinni за назвою компанії.
+- Пошта і Djinni inbox тільки на читання: не відповідати, не позначати прочитаним, не видаляти.
+- Інтервал скану не менше 15 хвилин. Workday і DOU обмежують агресивних клієнтів.
 
-## Dashboard
+## Дашборд
 
-`python3 scripts/jobs.py list --json` dumps the whole storage. `examples/dashboard_summary.py` shows
-a compact feed (fit/maybe, applied, closed, source health) that any web page or agent UI can render.
+`python3 scripts/jobs.py list --json` віддає все сховище. `examples/dashboard_summary.py` друкує компактний
+фід (fit/maybe, відгуки і відповіді, закриті, стан джерел), який може показати будь-яка веб-сторінка чи інтерфейс агента.
 
-## Troubleshooting
+## Несправності
 
-- `djinni_err` / `SESSION_EXPIRED djinni`: cookies expired, re-export them (README).
-- `dou_err ... http 403`: Cloudflare blocks the server IP, set `sources.dou.proxy.mode: ssh` with a host on a home IP.
-- `nvidia_err ... 429`: too many requests, wait; do not run scans back to back.
-- Errors of each source are in `jobs.json -> meta.<source>_err`; one failing source does not stop the others.
+- `djinni_err` / `SESSION_EXPIRED djinni`: cookies прострочені, експортуй заново (README).
+- `dou_err ... http 403` або `<key>_err ... DOU HTTP 403`: Cloudflare блокує IP сервера, вкажи `sources.dou.proxy.mode: ssh` з хостом на домашньому IP.
+- `<key>_err ... 429` на Workday: забагато запитів, зачекай; не запускай скани підряд.
+- `<key>_err ... замало вакансій`: компанія змінила платформу або `board`/`org`; перевір посилання за таблицею вище.
+- Помилки кожного джерела лежать у `jobs.json -> meta.<source>_err`; одне зламане джерело не зупиняє інші.
