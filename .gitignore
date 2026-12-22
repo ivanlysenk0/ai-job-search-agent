@@ -1,0 +1,16 @@
+.env
+config.yaml
+secrets/
+data/
+jobs.json
+tg_state.json
+drafts/
+cards/
+*.session
+*.session-journal
+cookies*.json
+*_cookies.json
+profile.md
+__pycache__/
+*.pyc
+.venv/

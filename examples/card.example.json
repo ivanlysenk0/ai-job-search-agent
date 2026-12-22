@@ -1,0 +1,17 @@
+{
+  "key": "anthropic:1234567",
+  "title": "QA Engineer, Claude Apps",
+  "company": "Anthropic",
+  "salary": "",
+  "format": "Remote, Europe",
+  "experience": "3+ years",
+  "english": "C1",
+  "verdict": "maybe",
+  "verdict_note": "Strong match on API and web testing; the role asks for Python automation, the profile has Playwright TS.",
+  "project": "Testing of consumer apps built on top of Claude.",
+  "requirements": ["3+ years in QA", "API testing", "Test automation"],
+  "tasks": ["Own release testing", "Build regression suites"],
+  "nice": ["Experience with LLM evaluation"],
+  "lang": "en",
+  "draft": "Hi! I am a QA engineer with 3 years in fintech and e-commerce: API and web testing, release regression, Playwright automation. I also use AI agents in daily QA work, so testing an AI product is a natural next step for me. Happy to share details."
+}

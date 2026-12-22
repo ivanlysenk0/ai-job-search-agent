@@ -1,0 +1,4 @@
+PyYAML>=6
+Pillow>=9
+# optional, only for Telegram channel scanning:
+# telethon>=1.34

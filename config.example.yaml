@@ -1,0 +1,62 @@
+# Copy to config.yaml and edit. config.yaml is in .gitignore.
+# Secrets (bot token, chat id, Telegram API keys) go to .env, not here.
+
+data_dir: data              # jobs.json, drafts/, cards/, tg_state.json (relative to repo root)
+close_check_hours: 12       # how often notified/applied vacancies are checked for closure
+
+# Prefilter by title/location before the agent reads anything. Python regex, case-insensitive.
+# Example below: Middle QA or AI-automation roles, remote or one city in Ukraine.
+filters:
+  role_regex: '\bqa\b|\baqa\b|quality|\btest|тестувальн|тестировщ'
+  ai_role_regex: '\bai\b|ai-|llm|agent|automation|prompt|vibe|gen ?ai|evaluat|n8n|claude code|forward deployed'
+  skip_regex: '\b(senior|lead|head|chief|cto|director|principal|staff|architect|intern|trainee)\b|керівник|старший'
+  off_topic_regex: 'hardware|firmware|asic|manufactur|robotic|datacenter|mechanical|electrical|pilot|пілот|uav|marketing|sales|designer|recruit|accountant'
+  place_regex: 'віддалено|remote|ukraine|україн|kyiv|київ'          # DOU place / company boards location
+  global_location_regex: 'europe|emea|worldwide|anywhere'          # accepted only when the job is remote
+
+sources:
+  djinni:
+    enabled: false                       # needs cookies, see README "Djinni cookies"
+    cookies_file: secrets/djinni_cookies.json
+    queries: ["Claude Code", "AI agents", "AI automation", "n8n", "LLM", "prompt engineer"]   # full-text search in addition to "For me"
+  dou:
+    enabled: false
+    category: QA                         # https://jobs.dou.ua/vacancies/feeds/?category=<category>
+    proxy:
+      mode: direct                       # direct | ssh  (DOU is behind Cloudflare, datacenter IPs often get 403)
+      ssh_host: ""                       # e.g. user@home-machine (key-based ssh, curl installed there)
+  openai:
+    enabled: true                        # public Ashby API, no credentials
+    baseline_first_run: true             # first run marks everything already online as filtered
+  anthropic:
+    enabled: true                        # public Greenhouse API, no credentials
+    baseline_first_run: true
+  nvidia:
+    enabled: false                       # Workday API; frequent requests get 429
+    search_text: ""
+    facets: {}                           # copy appliedFacets from the browser network tab of the NVIDIA careers site (e.g. location filter)
+  mono:
+    enabled: false                       # talents.fintech-it.group open API (monobank and partners)
+  telegram:
+    enabled: false                       # needs Telethon user session, see README
+    python: ""                           # python with telethon installed; empty = current interpreter
+    session_file: secrets/telegram       # Telethon adds .session
+    channels:
+      - id: some_public_jobs_channel     # @username or numeric id (-100...)
+        name: jobs_channel
+        parser: generic                  # generic | digest
+      # - id: -1001234567890
+      #   name: qa_digest
+      #   parser: digest
+      #   countries: ["Ukraine", "Worldwide remote"]
+      #   levels: ["Junior", "Middle", "level not specified"]
+
+# Target companies: their DOU company page (needs dou proxy if blocked) + Djinni search by name.
+companies: []
+#  - name: EPAM
+#    dou_slug: epam-systems
+#  - name: SoftServe
+#    dou_slug: softserve
+
+card:
+  chrome: ""                             # empty = auto (google-chrome / chromium)
