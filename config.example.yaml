@@ -96,3 +96,5 @@ cv:                                      # адаптація резюме пі�
   report_lang: uk                        # мова звіту «що змінено»; саме резюме лишається мовою cv.json
   auto: true                             # агент адаптує резюме для кожної картки fit/maybe
   forbidden_terms: []                    # технології, яких точно немає в кандидата (додатковий захист), напр. [Java, Selenium]
+  source: {type: pdf, path: cv.pdf}      # звідки резюме: pdf | gdoc (url: посилання) | docx (path) | text
+  file_name: CV.pdf                      # ім'я адаптованого PDF у відгуку, однакове для всіх вакансій

@@ -76,8 +76,11 @@ def job_text(cfg, url):
     return url, already_applied(html), t[: j if j > 0 else 8000][:8000]
 
 
-def apply(cfg, url, message, salary=None):
-    """Надсилає форму відгуку. Викликати ТІЛЬКИ після явного «ок» людини. Повертає dict з прапорцем verified."""
+def apply(cfg, url, message, salary=None, cv_pdf=None):
+    """Надсилає форму відгуку. Викликати ТІЛЬКИ після явного «ок» людини. Повертає dict з прапорцем verified.
+    cv_pdf: адаптоване резюме йде тільки з цим відгуком (поле cv_file без галочки «Зберегти це резюме в моєму
+    профілі»), тому в профілі кандидата і в інших рекрутерів його немає."""
+    import os
     html, url = get(cfg, url)
     if already_applied(html):
         return {"already": True, "verified": True, "cv": "", "code": 200}
@@ -87,13 +90,22 @@ def apply(cfg, url, message, salary=None):
     ck = _cookies(cfg)
     csrf = next(c["value"] for c in ck if c["name"] == "csrftoken")
     cookie = "; ".join(f"{c['name']}={c['value']}" for c in ck)
-    form = {"csrfmiddlewaretoken": csrf, "apply": "true", "message": message,
-            "cv_file_upload_id": cv_id, "job_apply": ""}
+    form = {"csrfmiddlewaretoken": csrf, "apply": "true", "message": message, "job_apply": ""}
     if salary:
         form["salary_changed"] = str(int(salary))
-    req = urllib.request.Request(url.split("?")[0], data=urllib.parse.urlencode(form).encode(), headers={
-        "Cookie": cookie, "User-Agent": UA, "X-CSRFToken": csrf, "Referer": url,
-        "Origin": BASE, "Content-Type": "application/x-www-form-urlencoded"})
+    hdr = {"Cookie": cookie, "User-Agent": UA, "X-CSRFToken": csrf, "Referer": url, "Origin": BASE}
+    if cv_pdf and os.path.exists(cv_pdf) and os.path.getsize(cv_pdf) <= 10_000_000:
+        fname = (cfg.get("cv", {}) or {}).get("file_name") or os.path.basename(cv_pdf)
+        cv_name = f"{fname} (адаптоване, тільки для цього відгуку)"
+        bnd = "----djinni" + os.urandom(8).hex()
+        body = b"".join(f'--{bnd}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in form.items())
+        body += (f'--{bnd}\r\nContent-Disposition: form-data; name="cv_file"; filename="{fname}"\r\n'
+                 "Content-Type: application/pdf\r\n\r\n").encode() + open(cv_pdf, "rb").read() + f"\r\n--{bnd}--\r\n".encode()
+        data, hdr["Content-Type"] = body, f"multipart/form-data; boundary={bnd}"
+    else:
+        form["cv_file_upload_id"] = cv_id
+        data, hdr["Content-Type"] = urllib.parse.urlencode(form).encode(), "application/x-www-form-urlencoded"
+    req = urllib.request.Request(url.split("?")[0], data=data, headers=hdr)
     with urllib.request.urlopen(req, timeout=30) as r:
         code = r.status
     html2, _ = get(cfg, url)

@@ -389,7 +389,8 @@ def cmd_apply(c, store, key, msg_file, salary=None):
     if r["source"] != "djinni":
         print(f"NOT_SUPPORTED: на {r['source']} відгук робить людина за посиланням: {r['url']}")
         return
-    res = djinni.apply(c.cfg, r["url"], open(msg_file, encoding="utf-8").read().strip(), salary)
+    cv = r.get("cv_pdf") if r.get("cv_pdf") and os.path.exists(r["cv_pdf"]) else None  # адаптоване резюме, якщо є
+    res = djinni.apply(c.cfg, r["url"], open(msg_file, encoding="utf-8").read().strip(), salary, cv_pdf=cv)
     if res["already"]:
         print("ALREADY_APPLIED")
     else:
