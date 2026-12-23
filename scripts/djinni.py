@@ -96,7 +96,7 @@ def apply(cfg, url, message, salary=None, cv_pdf=None):
     hdr = {"Cookie": cookie, "User-Agent": UA, "X-CSRFToken": csrf, "Referer": url, "Origin": BASE}
     if cv_pdf and os.path.exists(cv_pdf) and os.path.getsize(cv_pdf) <= 10_000_000:
         fname = (cfg.get("cv", {}) or {}).get("file_name") or os.path.basename(cv_pdf)
-        cv_name = f"{fname} (адаптоване, тільки для цього відгуку)"
+        cv_name = fname
         bnd = "----djinni" + os.urandom(8).hex()
         body = b"".join(f'--{bnd}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in form.items())
         body += (f'--{bnd}\r\nContent-Disposition: form-data; name="cv_file"; filename="{fname}"\r\n'
