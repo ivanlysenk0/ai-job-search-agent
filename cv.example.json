@@ -1,0 +1,35 @@
+{
+  "_comment": "Приклад. Скопіюйте у cv.json і заповніть фактами з резюме кандидата (агент робить це на першому запуску й показує кандидату на перевірку). Кожен пункт = один факт зі своїм id. Усе, чого тут немає, агент не може додати в резюме.",
+  "name": "Olena Koval",
+  "contacts": ["Lviv, Ukraine", "olena.koval@example.com", "linkedin.com/in/olena-koval-example"],
+  "titles": [
+    "QA Engineer | Web & API Testing",
+    "Manual QA Engineer | E-commerce",
+    "QA Automation Engineer | Playwright (TypeScript)"
+  ],
+  "summary": {
+    "s1": "QA Engineer with 3 years in e-commerce: web and API testing, regression and release testing.",
+    "s2": "I write E2E tests on Playwright (TypeScript) and keep test documentation in TestRail."
+  },
+  "skills": [
+    {"group": "Testing", "items": ["web testing", "API testing", "regression testing", "test design", "bug reports"]},
+    {"group": "Tools", "items": ["Postman", "Jira", "TestRail", "Chrome DevTools", "Git"]},
+    {"group": "Automation", "items": ["Playwright (TypeScript)", "GitHub Actions"]},
+    {"group": "Data", "items": ["SQL (PostgreSQL)"]}
+  ],
+  "languages": "English: B1",
+  "experience": [
+    {"id": "shop", "head": "ShopExample · QA Engineer", "dates": "03.2023 - 12.2026", "bullets": {
+      "shop1": "tested checkout, payments and promo codes for a marketplace with 40 000 orders per day",
+      "shop2": "covered the checkout flow with 120 Playwright E2E tests running in GitHub Actions",
+      "shop3": "checked order statuses and stock in PostgreSQL during regression"}},
+    {"id": "agency", "head": "Web Agency Example · Junior QA", "dates": "01.2022 - 02.2023", "bullets": {
+      "ag1": "manual testing of landing pages and admin panels, cross-browser checks",
+      "ag2": "wrote test cases and bug reports in Jira and TestRail"}}
+  ],
+  "extra": {"title": "Projects", "bullets": {
+    "x1": "pet project: Telegram bot for personal budget, TypeScript",
+    "x2": "volunteer: testing a website of a local animal shelter"}},
+  "education": ["IT School Example: QA Manual course, 2021"],
+  "about": "I like finding edge cases before users do."
+}

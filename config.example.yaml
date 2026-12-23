@@ -89,3 +89,10 @@ companies: []
 
 card:
   chrome: ""                             # порожньо = автопошук (google-chrome / chromium)
+  reader_lang: uk                        # мова кандидата: якщо вакансія іншою мовою, у картці буде переклад чернетки
+
+cv:                                      # адаптація резюме під вакансію (scripts/tailor.py)
+  base: cv.json                          # факти резюме кандидата (копія cv.example.json)
+  report_lang: uk                        # мова звіту «що змінено»; саме резюме лишається мовою cv.json
+  auto: true                             # агент адаптує резюме для кожної картки fit/maybe
+  forbidden_terms: []                    # технології, яких точно немає в кандидата (додатковий захист), напр. [Java, Selenium]

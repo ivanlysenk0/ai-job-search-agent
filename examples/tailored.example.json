@@ -1,0 +1,29 @@
+{
+  "key": "djinni:000000",
+  "company": "PayExample",
+  "vacancy": "QA Engineer (Payments)",
+  "title": "QA Engineer | Web & API Testing",
+  "summary": [
+    {"id": "s1", "text": "QA Engineer with 3 years in e-commerce: payments, web and API testing, regression and release testing.",
+     "tr": "QA-інженерка з 3 роками в e-commerce: платежі, тестування web і API, регресійне та релізне тестування.",
+     "change": "додано «payments» на початок переліку: вакансія про платежі, а в shop1 є тестування оплати"},
+    "s2"
+  ],
+  "skills": [
+    {"group": "Testing", "items": ["API testing", "regression testing", "web testing", "bug reports"]},
+    {"group": "Data", "items": ["SQL (PostgreSQL)"]},
+    {"group": "Tools", "items": ["Postman", "Jira", "TestRail"]},
+    {"group": "Automation", "items": ["Playwright (TypeScript)", "GitHub Actions"]}
+  ],
+  "experience": {
+    "shop": ["shop1", "shop3", "shop2"],
+    "agency": ["ag2"]
+  },
+  "extra": [],
+  "highlights": [
+    {"req": "Тестування платежів", "note": "checkout, оплата і промокоди на маркетплейсі з 40 000 замовлень на день", "facts": ["shop1"]},
+    {"req": "SQL", "note": "перевірка статусів замовлень і залишків у PostgreSQL під час регресу", "facts": ["shop3"]}
+  ],
+  "gaps": ["Kafka: у резюме немає", "Мобільне тестування: у резюме немає"],
+  "dropped_note": {"ag1": "ручне тестування лендингів, для платежів нерелевантно", "x1": "пет-проєкт", "x2": "волонтерство"}
+}

@@ -10,8 +10,11 @@ card.json (агент пише його після `jobs.py job <key>`):
  "experience": "2 years", "english": "B1", "verdict": "fit|maybe|no", "verdict_note": "...",
  "project": "1-2 речення про продукт", "requirements": ["..."], "nice": ["..."], "tasks": ["..."],
  "lang": "uk|en|ru"   мова ВАКАНСІЇ: усі тексти картки і чернетка цією мовою,
- "draft": "текст відгуку"   порожньо для "no"
+ "draft": "текст відгуку"   порожньо для "no",
+ "draft_tr": "переклад чернетки мовою кандидата"   ОБОВ'ЯЗКОВО, якщо мова вакансії != card.reader_lang з config.yaml,
+ "reader_lang": "uk"   мова кандидата (агент бере з card.reader_lang)
 }
+Підпис до фото <= 1024 видимих символів: інакше CAPTION_TOO_LONG, скороти draft і draft_tr.
 Змінні середовища: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (див. .env.example). Шлях до Chrome/Chromium: config card.chrome.
 """
 import html
@@ -41,6 +44,7 @@ L = {
            "project": "Project", "req": "Requirements", "tasks": "Responsibilities", "nice": "Nice to have", "exp": "{0} experience",
            "eng": "English {0}", "open": "Open vacancy", "draft": "Draft reply:", "ok": "Reply \"ok\" to this message and I will send it"},
 }
+TR_LABEL = {"uk": "Переклад українською:", "ru": "Перевод на русский:", "en": "English translation:"}
 SRC = {"dou": "DOU", "djinni": "Djinni", "telegram": "Telegram", "linkedin": "LinkedIn"}  # інші джерела: ключ як є
 
 
@@ -124,14 +128,29 @@ def caption(c, url):
     if meta:
         lines.append(esc(meta))
     lines.append(f'<a href="{esc(url)}">{T["open"]}</a> · <code>{esc(c["key"])}</code>')
-    d = (c.get("draft") or "").strip()
+    d, tr = (c.get("draft") or "").strip(), (c.get("draft_tr") or "").strip()
     if d:
         lines.append(f"\n{T['draft']}\n<blockquote expandable>{esc(d)}</blockquote>")
+        if tr:  # переклад чернетки мовою кандидата, якщо вакансія іншою мовою
+            lines.append(f"{TR_LABEL.get(c.get('reader_lang') or '', 'Переклад:')}\n<blockquote expandable>{esc(tr)}</blockquote>")
         lines.append(T["ok"])
-    return "\n".join(lines)[:1024]  # ліміт підпису до фото в Telegram
+    cap = "\n".join(lines)
+    if visible_len(cap) > 1024:  # ліміт підпису до фото в Telegram; обрізати HTML не можна, теги зламаються
+        cap = "\n".join(lines[:-1])
+    if visible_len(cap) > 1024:
+        raise SystemExit(f"CAPTION_TOO_LONG: {visible_len(cap)} > 1024. Скороти draft і draft_tr (приблизно по 400 символів)")
+    return cap
+
+
+def visible_len(h):
+    return len(html.unescape(re.sub(r"<[^>]+>", "", h)))
 
 
 def send(cfg, c):
+    reader = (cfg.get("card") or {}).get("reader_lang")
+    if reader and c.get("draft") and lang_of(c) != reader and not c.get("draft_tr"):
+        raise SystemExit(f"DRAFT_TR_REQUIRED: вакансія {lang_of(c)}, кандидат читає {reader}: додай draft_tr (переклад чернетки)")
+    c.setdefault("reader_lang", reader)
     store = Store(cfg)
     s = store.load()
     url = s["jobs"][c["key"]]["url"]
@@ -154,6 +173,8 @@ def send(cfg, c):
     r = json.load(urllib.request.urlopen(req, timeout=60))
     print(f"sent={r.get('ok')} message_id={r.get('result', {}).get('message_id')} png={png}")
     if r.get("ok"):
+        cd = os.path.join(cfg["data_dir"], "cards")
+        json.dump(c, open(os.path.join(cd, c["key"].replace(":", "_") + ".json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         s = store.load()
         rec = s["jobs"][c["key"]]
         rec.update(verdict=c.get("verdict", ""), note=c.get("verdict_note", ""), lang=lang_of(c),
