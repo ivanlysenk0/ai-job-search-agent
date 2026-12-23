@@ -15,6 +15,7 @@ card.json (агент пише його після `jobs.py job <key>`):
  "reader_lang": "uk"   мова кандидата (агент бере з card.reader_lang)
 }
 Підпис до фото <= 1024 видимих символів: інакше CAPTION_TOO_LONG, скороти draft і draft_tr.
+Чернетка проходить draft_check.py: DRAFT_STYLE = перепиши за references/draft-style.md.
 Змінні середовища: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (див. .env.example). Шлях до Chrome/Chromium: config card.chrome.
 """
 import html
@@ -30,6 +31,7 @@ import uuid
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, DIR)
+import draft_check  # noqa: E402
 from common import Store, load_config  # noqa: E402
 
 COLORS = {"fit": "#1f9d55", "maybe": "#d97706", "no": "#b91c1c"}
@@ -157,6 +159,7 @@ def send(cfg, c):
     if c.get("draft"):
         d = os.path.join(cfg["data_dir"], "drafts")
         os.makedirs(d, exist_ok=True)
+        draft_check.require(c["draft"], d, c["key"].replace(":", "_") + ".txt")
         open(os.path.join(d, c["key"].replace(":", "_") + ".txt"), "w", encoding="utf-8").write(c["draft"].strip())
     png = render(cfg, c)
     tok, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
