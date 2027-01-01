@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Адаптація резюме під конкретну вакансію без вигадок.
+"""Адаптація резюме під конкретну вакансію без вигадок: резюме збирає агент, скрипт перевіряє.
 
 Джерело фактів: cv.json (копія cv.example.json, заповнена з резюме кандидата). Агент нічого не пише
 в резюме з голови: він тільки вибирає факти за id, змінює їх порядок і може перефразувати пункт під
@@ -8,8 +8,10 @@
 
   tailor.py facts                      усі факти з id (агент читає їх перед складанням tailored.json)
   tailor.py check <tailored.json>      перевірка на вигадки (exit 1, якщо є помилки)
-  tailor.py build <tailored.json>      check + PDF + звіт: data/cv/<key>.pdf, .result.json, .md
-  tailor.py send <tailored.json>       build + PDF і звіт у Telegram відповіддю на картку вакансії
+  tailor.py build <tailored.json> <cv.pdf>   check + звірка PDF, який зібрав агент, з планом і фактами + звіт:
+                                       data/cv/<key>.pdf, .result.json, .md
+  tailor.py send <tailored.json> <cv.pdf>    build + PDF і звіт у Telegram відповіддю на картку вакансії
+  Без <cv.pdf> скрипт збере простий шаблон без фото й оформлення кандидата: тільки запасний варіант.
 
 tailored.json:
 {
@@ -34,6 +36,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 import urllib.request
 import uuid
 
@@ -146,7 +149,7 @@ def render_html(B, T):
     extra = f"<h2>{e(ex.get('title', 'Projects'))}</h2><ul>{li(T['extra'])}</ul>" if T.get("extra") else ""
     sec = lambda title, body: f"<h2>{e(title)}</h2>{body}" if body else ""
     lab = B.get("labels") or {}
-    return f"""<!doctype html><html><head><meta charset=utf-8><style>
+    return f"""<!doctype html><html><head><meta charset=utf-8><title>CV {e(B.get('name', ''))}</title><style>
 @page {{ size: A4; margin: 14mm 15mm; }}
 body {{ font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.2pt; color:#1d232b; line-height:1.38; }}
 h1 {{ font-size: 21pt; margin:0; }} .t {{ font-size: 12pt; color:#2f5f9e; margin:2px 0 6px; font-weight:600; }}
@@ -165,6 +168,55 @@ table {{ border-collapse: collapse; width:100%; }} td {{ vertical-align: top; pa
 {sec(lab.get('education', 'Education'), '<ul>' + ''.join(f'<li>{e(x)}</li>' for x in B.get('education', [])) + '</ul>' if B.get('education') else '')}
 {sec(lab.get('about', 'About'), f"<p>{e(B.get('about', ''))}</p>" if B.get('about') else '')}
 </body></html>"""
+
+
+def _sq(t):
+    """Лише літери й цифри: переноси рядків, дефіси, лігатури й маркери списку не заважають порівнянню."""
+    return "".join(ch for ch in unicodedata.normalize("NFKC", t or "").lower() if ch.isalnum())
+
+
+def verify_pdf(B, T, pdf):
+    """Звіряє PDF, який зібрав агент, з планом (tailored.json) і фактами (cv.json). Повертає (помилки, попередження)."""
+    if not shutil.which("pdftotext") or not shutil.which("pdfinfo"):
+        raise SystemExit("для звірки PDF потрібні pdftotext і pdfinfo (пакет poppler-utils, на macOS: brew install poppler)")
+    raw = subprocess.run(["pdftotext", pdf, "-"], capture_output=True, text=True, timeout=60).stdout
+    if len(_sq(raw)) < 200:
+        return ["у PDF немає тексту (скан або картинка): ATS його не прочитає, збери PDF з текстовим шаром"], []
+    body, F, errs, warns = _sq(raw), facts(B), [], []
+
+    def there(t):
+        q = _sq(t)
+        return q in body or (len(q) > 80 and q[:35] in body and q[-35:] in body)  # пункт розірвано межею сторінки
+
+    blocks = [T.get("summary"), T.get("extra")] + list((T.get("experience") or {}).values())
+    plan = [(fid, text or F[fid]) for lst in blocks for fid, text in _items(lst)]
+    if not there(T["title"]):
+        errs.append(f"немає заголовка: {T['title']}")
+    errs += [f"{fid}: пункт є в плані, але його немає в PDF: {t[:70]}" for fid, t in plan if not there(t)]
+    used, kept = {fid for fid, _ in plan}, "".join(_sq(t) for _, t in plan)
+    errs += [f"{fid}: пункт прибрано в плані, але він лишився в PDF: {t[:70]}" for fid, t in F.items()
+             if fid not in used and len(_sq(t)) >= 20 and _sq(t) not in kept and there(t)]
+    errs += [f"навичка з плану не потрапила в PDF: {i}" for g in T.get("skills") or [] for i in g.get("items", []) if not there(i)]
+    errs += [f"немає місця роботи: {p}" for x in B.get("experience", []) for p in re.split(r"\s+[·|–-]\s+", x["head"]) if not there(p)]
+    # вигадки в самому PDF: цифри, яких немає ні у фактах, ні в плані (номери сторінок не рахуються)
+    known = json.dumps([B, [T["title"]] + [t for _, t in plan]], ensure_ascii=False)
+    digits, runs = re.sub(r"\D", "", known), set(re.findall(r"\d+", known))
+    lines = [x for x in raw.splitlines() if not re.fullmatch(r"\W*(page|сторінка|стор\.?)?\W*\d+\W*((of|з|із|/)\W*\d+)?\W*", x.strip(), re.I)]
+    new = sorted(n for n in set(re.findall(r"\d+", "\n".join(lines))) - runs if not (len(n) >= 3 and n in digits))
+    if new:
+        errs.append(f"цифри, яких немає в cv.json: {new}. Вигадка - прибери; є в оригіналі резюме - додай у cv.json")
+    low = known.lower()
+    terms = {w for w in re.findall(r"\b[A-Z][\w+#.]*[\w+#]", "\n".join(lines)) if w.lower() not in low and w.lower() not in COMMON}
+    if terms:
+        warns.append("слова, яких немає в cv.json (заголовки розділів - нормально, технології чи компанії - прибери): " + ", ".join(sorted(terms)[:40]))
+    meta = subprocess.run(["pdfinfo", pdf], capture_output=True, text=True, timeout=30).stdout
+    mt = re.search(r"^Title:[ \t]*(.*)$", meta, re.M)
+    for v in (T.get("company"), T.get("vacancy")):
+        if v and mt and len(_sq(v)) > 2 and _sq(v) in _sq(mt.group(1)) and _sq(v) not in _sq(T["title"]):
+            errs.append(f"у метаданих PDF (Title) є «{v}», рекрутер побачить це у вкладці браузера: зміни назву документа перед експортом")
+    pages = re.search(r"^Pages:\s*(\d+)", meta, re.M)
+    warns.append(f"сторінок: {pages.group(1) if pages else '?'}. Відкрий PDF і подивись очима: фото, відступи, переноси, порядок навичок")
+    return errs, warns
 
 
 def result(B, T):
@@ -214,22 +266,36 @@ def slug(key):
     return re.sub(r"[^A-Za-z0-9._-]+", "_", key or "job")[:80]
 
 
-def build(cfg, path):
+def build(cfg, path, agent_pdf=None):
     B, out, conf = cfg_cv(cfg)
     T = json.load(open(path, encoding="utf-8"))
     errs = check(B, T, conf)
     if errs:
         print("CHECK_FAILED"); print("\n".join(errs)); sys.exit(1)
-    ch = chrome(cfg)
-    if not ch:
-        raise SystemExit("Chrome/Chromium не знайдено: встановіть або вкажіть card.chrome у config.yaml")
     sl = slug(T.get("key"))
     hp, pdf, rj, md = (os.path.join(out, f"{sl}.{x}") for x in ("html", "pdf", "result.json", "md"))
-    open(hp, "w", encoding="utf-8").write(render_html(B, T))
-    subprocess.run([ch, "--headless=new", "--no-sandbox", "--disable-gpu", "--no-pdf-header-footer",
-                    f"--print-to-pdf={pdf}", "file://" + hp], capture_output=True, timeout=90)
-    if not os.path.exists(pdf):
-        print("PDF_FAILED"); sys.exit(1)
+    if agent_pdf:
+        if not os.path.exists(agent_pdf):
+            raise SystemExit(f"немає файлу {agent_pdf}")
+        errs, warns = verify_pdf(B, T, agent_pdf)
+        if errs:
+            print("PDF_CHECK_FAILED"); print("\n".join(errs)); sys.exit(1)
+        for w in warns:
+            print("УВАГА", w)
+        if os.path.abspath(agent_pdf) != os.path.abspath(pdf):
+            shutil.copyfile(agent_pdf, pdf)
+    else:
+        ch = chrome(cfg)
+        if not ch:
+            raise SystemExit("Chrome/Chromium не знайдено: встановіть або вкажіть card.chrome у config.yaml")
+        print("TEMPLATE: простий шаблон без фото й оформлення кандидата. Краще збери PDF сам і передай його другим аргументом")
+        open(hp, "w", encoding="utf-8").write(render_html(B, T))
+        if os.path.exists(pdf):
+            os.remove(pdf)
+        subprocess.run([ch, "--headless=new", "--no-sandbox", "--disable-gpu", "--no-pdf-header-footer",
+                        f"--print-to-pdf={pdf}", "file://" + hp], capture_output=True, timeout=90)
+        if not os.path.exists(pdf):
+            print("PDF_FAILED"); sys.exit(1)
     R = result(B, T)
     json.dump(R, open(rj, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     open(md, "w", encoding="utf-8").write(report(R, conf.get("report_lang") or "uk"))
@@ -256,15 +322,15 @@ def _tg(method, fields, files=None):
     return json.load(urllib.request.urlopen(req, timeout=60))
 
 
-def send(cfg, path):
-    T, pdf, md, conf = build(cfg, path)
+def send(cfg, path, agent_pdf=None):
+    T, pdf, md, conf = build(cfg, path, agent_pdf)
     rep = open(md, encoding="utf-8").read()
     chat = os.environ.get("TELEGRAM_CHAT_ID")
     reply_to = Store(cfg).load()["jobs"].get(T.get("key"), {}).get("tg_message_id") or ""
     vis = len(H.unescape(re.sub(r"<[^>]+>", "", rep)))
     L = LBL.get(conf.get("report_lang") or "uk", LBL["uk"])
     cap = rep if vis <= 1024 else rep.split("\n")[0] + "\n" + L["more"]
-    name = "CV_" + re.sub(r"[^A-Za-z0-9]+", "_", T.get("company") or "job").strip("_") + ".pdf"
+    name = conf.get("file_name") or "CV.pdf"  # без назви компанії, як і у відгуку
     r = _tg("sendDocument", {"chat_id": chat, "caption": cap, "parse_mode": "HTML", "reply_to_message_id": reply_to,
                              "allow_sending_without_reply": "true"}, {"document": (name, open(pdf, "rb").read())})
     ok = r.get("ok")
@@ -289,8 +355,8 @@ if __name__ == "__main__":
         e = check(B, json.load(open(sys.argv[2], encoding="utf-8")), conf)
         print("OK" if not e else "CHECK_FAILED\n" + "\n".join(e)); sys.exit(1 if e else 0)
     elif cmd == "build" and len(sys.argv) > 2:
-        build(cfg, sys.argv[2])
+        build(cfg, *sys.argv[2:4])
     elif cmd == "send" and len(sys.argv) > 2:
-        send(cfg, sys.argv[2])
+        send(cfg, *sys.argv[2:4])
     else:
         sys.exit(__doc__)

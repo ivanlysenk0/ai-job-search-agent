@@ -15,7 +15,7 @@
   jobs.py reply <key> <status> [суть]    записати відповідь вручну; status: waiting | rejected | replied | closed
   jobs.py list [--json] [--status S]     вміст сховища (--json для дашборду)
 
-Джерела для --only: djinni, dou, telegram, companies або ключ окремої компанії з розділу companies.
+Джерела для --only: djinni, dou, telegram, aggregators, companies або ключ окремої компанії з розділу companies.
 Статуси: new -> notified -> applied | skipped; filtered, duplicate, closed.
 Ключ: "<source>:<id>", наприклад djinni:863226, dou:383371, anthropic:4012345, linkedin:3876543210.
 
@@ -34,12 +34,13 @@ import xml.etree.ElementTree as ET
 DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, DIR)
 import adapters  # noqa: E402
+import aggregators  # noqa: E402
 import djinni  # noqa: E402
 import replies  # noqa: E402
 from common import Store, curl, load_config, norm, now, resolve, text  # noqa: E402
 
 VERDICTS = ("fit", "maybe", "no")
-BASE_SOURCES = ("djinni", "dou", "telegram", "companies")
+BASE_SOURCES = ("djinni", "dou", "telegram", "aggregators", "companies")
 
 
 def _rx(v):
@@ -91,12 +92,12 @@ def base_rec(key, source, url, title, company="", salary="", place="", **kw):
             "salary": salary, "place": place, "first_seen": now(), "status": "new", **kw}
 
 
-def mark_duplicate(s, rec):
-    """Дубль = та сама пара «назва + компанія» вже є в сховищі з іншим ключем."""
+def mark_duplicate(s, rec, skip=()):
+    """Дубль = та сама пара «назва + компанія» вже є в сховищі з іншим ключем. skip: статуси, які не рахуються оригіналом."""
     if not rec.get("title"):
         return False
     for o in s["jobs"].values():
-        if o["key"] != rec["key"] and norm(o.get("company")) == norm(rec.get("company")) \
+        if o["key"] != rec["key"] and o.get("status") not in skip and norm(o.get("company")) == norm(rec.get("company")) \
                 and norm(o.get("title")) == norm(rec.get("title")):
             rec.update(status="duplicate", dup_of=o["key"])
             return True
@@ -192,6 +193,52 @@ def scan_telegram(c, s, events):
     s["meta"]["telegram_ok"] = now()
 
 
+# ---------- агрегатори remote-вакансій ----------
+
+def scan_aggregators(c, s, events, force=False):
+    """Himalayas, Jobicy, Remotive, Remote OK, Arbeitnow. Кожне джерело має свій інтервал і свою помилку в meta."""
+    conf = c.src.get("aggregators") or {}
+    queries = [q for q in conf.get("queries") or [] if q]
+    if c.role is None and c.role2 is None:
+        raise RuntimeError("заповніть filters.role_regex: без фільтра ролі агрегатори віддадуть вакансії всіх професій")
+    left = int(conf.get("max_new_per_scan", 15))  # решта прийде наступними сканами, а не лавиною карток
+    for name in conf.get("sites") or list(aggregators.FETCH):
+        if name not in aggregators.FETCH:
+            s["meta"][f"{name}_err"] = f"{now()} невідомий агрегатор, доступні: {', '.join(aggregators.FETCH)}"
+            continue
+        hours = max(float(conf.get("every_hours", 3)), aggregators.MIN_HOURS.get(name, 0))
+        last = s["meta"].get(f"{name}_ok")
+        if not force and last and dt.datetime.fromisoformat(last) > dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours):
+            continue
+        if name in aggregators.BY_QUERY and not queries:
+            s["meta"][f"{name}_err"] = f"{now()} порожній sources.aggregators.queries"
+            continue
+        try:
+            for j in aggregators.FETCH[name](queries[:aggregators.MAX_QUERIES.get(name, 8)], conf.get("countries") or []):
+                key = f"{name}:{j['id']}"
+                if key in s["jobs"]:
+                    continue
+                title, locs = (j["title"] or "").strip(), j["locs"]
+                place = (", ".join(locs[:6]) + (f" +{len(locs) - 6}" if len(locs) > 6 else "") if locs else "Worldwide") + " (remote)"
+                rec = base_rec(key, name, j["url"], title, (j.get("company") or "").strip(), j.get("salary", ""), place, via="aggregator")
+                if not c.title_ok(title):
+                    rec.update(status="filtered", note="роль або рівень не збігаються з фільтрами")
+                elif locs and not j.get("loc_ok") and not c.place_ok(locs, remote=True):
+                    rec.update(status="filtered", note="remote, але не для вашої локації")
+                elif aggregators.age_days(j.get("posted")) > int(conf.get("max_age_days", 14)):
+                    rec.update(status="filtered", note="давня публікація")
+                elif not mark_duplicate(s, rec, skip=("filtered", "duplicate")):
+                    if left <= 0:
+                        continue  # не зберігаємо: наступний скан побачить її знову
+                    left -= 1
+                    rec["imported_text"] = j.get("text", "")[:8000]
+                s["jobs"][key] = rec
+            s["meta"][f"{name}_ok"] = now()
+            s["meta"].pop(f"{name}_err", None)
+        except Exception as e:
+            s["meta"][f"{name}_err"] = f"{now()} {type(e).__name__}: {e}"[:200]
+
+
 # ---------- компанії (опційно) ----------
 
 def scan_company(c, s, events, ck, co):
@@ -238,6 +285,8 @@ def is_active(c, rec):
             if code in (404, 410):
                 return False
             return "Відгукнутися" in h if code == 200 else None
+        if src in aggregators.FETCH:
+            return aggregators.is_active(rec)
         co = c.companies.get(rec.get("company_key") or src)
         if co and co.get("type") in adapters.ACTIVE:
             return adapters.ACTIVE[co["type"]](co, rec, c)
@@ -280,7 +329,8 @@ def print_new(rows):
 def cmd_scan(c, store, only=None):
     s = store.load()
     events = []
-    for name, fn in (("djinni", scan_djinni), ("dou", scan_dou), ("telegram", scan_telegram)):
+    for name, fn in (("djinni", scan_djinni), ("dou", scan_dou), ("telegram", scan_telegram),
+                     ("aggregators", lambda *a: scan_aggregators(*a, force=bool(only)))):
         if (only and name not in only) or (not only and not c.on(name)):
             continue
         try:

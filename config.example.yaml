@@ -11,8 +11,8 @@ filters:
   ai_role_regex: ''           # друга група ролей (необов'язково), наприклад '\bai\b|llm|automation'
   skip_regex: ''              # небажані рівні, наприклад '\b(lead|head|director|intern)\b'
   off_topic_regex: ''         # небажані напрями, наприклад 'marketing|sales|recruit'
-  place_regex: ''             # прийнятні локації, наприклад 'віддалено|remote|україн|київ'
-  global_location_regex: ''   # приймається тільки для remote-вакансій, наприклад 'europe|emea|worldwide'
+  place_regex: ''             # прийнятні локації українською ТА англійською, наприклад 'віддалено|remote|україн|ukrain|київ|kyiv'
+  global_location_regex: ''   # приймається тільки для remote-вакансій, наприклад 'europe|\beu\b|emea|worldwide'
 
 sources:
   djinni:
@@ -32,6 +32,14 @@ sources:
     remote_only: true                    # f_WT=2
     max_runs_per_day: 2                  # не частіше 2-3 разів на день
     email_alerts: false                  # альтернатива: агент читає листи LinkedIn Job Alerts і робить import
+  aggregators:                           # remote-вакансії будь-яких компаній світу, без логіна
+    enabled: true
+    sites: [himalayas, jobicy, remotive, remoteok, arbeitnow]
+    queries: []                          # 2-5 запитів АНГЛІЙСЬКОЮ з профілю, наприклад ["qa engineer", "test automation"]
+    countries: []                        # країни, де живе або легально працює кандидат, англійською: [Ukraine] або [Ukraine, Spain]
+    every_hours: 3                       # Remotive в будь-якому разі не частіше ніж раз на 6 годин (їхня вимога)
+    max_age_days: 14                     # старіші публікації відсіюються
+    max_new_per_scan: 15                 # щоб перший скан не надіслав десятки карток, решта прийде наступними
   telegram:
     enabled: false                       # за бажанням клієнта; потрібна сесія Telethon, див. README
     python: ""                           # python з telethon; порожньо = поточний інтерпретатор
@@ -97,4 +105,4 @@ cv:                                      # адаптація резюме пі�
   auto: true                             # агент адаптує резюме для кожної картки fit/maybe
   forbidden_terms: []                    # технології, яких точно немає в кандидата (додатковий захист), напр. [Java, Selenium]
   source: {type: pdf, path: cv.pdf}      # звідки резюме: pdf | gdoc (url: посилання) | docx (path) | text
-  file_name: CV.pdf                      # ім'я адаптованого PDF у відгуку, однакове для всіх вакансій
+  file_name: CV.pdf                      # ім'я адаптованого PDF у Telegram і у відгуку, однакове для всіх вакансій
